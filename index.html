@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GT7 Telemetry Dashboard</title>
+<style>
+:root{--bg:#0b0f19;--panel:#111827;--panel-border:#1f2937;--accent:#f59e0b;--accent2:#ef4444;--accent3:#3b82f6;--accent4:#10b981;--accent5:#8b5cf6;--text:#e5e7eb;--text-dim:#6b7280;--text-bright:#fff;--red:#ef4444;--green:#22c55e;--yellow:#eab308;--gauge-bg:#1e293b;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;}
+.gt7-dash{padding:16px;display:flex;flex-direction:column;gap:12px;max-width:1600px;margin:0 auto;}
+.dash-header{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--panel-border);border-radius:12px;padding:12px 20px;flex-wrap:wrap;gap:8px;}
+.dash-header .logo{font-size:20px;font-weight:800;color:var(--accent);letter-spacing:1px;}
+.dash-header .logo span{color:var(--text-bright);}
+.connection-status{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;}
+.conn-dot{width:10px;height:10px;border-radius:50%;background:var(--red);box-shadow:0 0 8px var(--red);transition:all .3s;}
+.conn-dot.connected{background:var(--green);box-shadow:0 0 8px var(--green);}
+.driver-info{font-size:13px;color:var(--text-dim);}.driver-info strong{color:var(--text-bright);}
+.driver-selector{display:flex;gap:6px;flex-wrap:wrap;}
+.driver-btn{padding:6px 14px;border-radius:6px;border:1px solid var(--panel-border);background:var(--gauge-bg);color:var(--text-dim);font-size:12px;font-weight:600;cursor:pointer;transition:all .2s;}
+.driver-btn:hover{border-color:var(--accent);color:var(--text);}
+.driver-btn.active{background:var(--accent);color:#000;border-color:var(--accent);}
+.driver-btn.offline{opacity:.4;}
+.dash-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;}
+.panel{background:var(--panel);border:1px solid var(--panel-border);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;}
+.panel-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:var(--text-dim);display:flex;align-items:center;gap:6px;}
+.panel-title::before{content:'';width:3px;height:14px;border-radius:2px;background:var(--accent);}
+.big-number{font-size:42px;font-weight:800;color:var(--text-bright);line-height:1;font-variant-numeric:tabular-nums;}
+.big-number .unit{font-size:16px;font-weight:500;color:var(--text-dim);margin-left:4px;}
+.gauge-container{position:relative;width:100%;height:140px;display:flex;align-items:center;justify-content:center;}
+.gauge-svg{width:140px;height:140px;}
+.gauge-value{position:absolute;text-align:center;}
+.gauge-value .val{font-size:28px;font-weight:800;color:var(--text-bright);font-variant-numeric:tabular-nums;}
+.gauge-value .label{font-size:10px;color:var(--text-dim);text-transform:uppercase;letter-spacing:1px;}
+.rpm-bar-container{width:100%;height:28px;background:var(--gauge-bg);border-radius:6px;overflow:hidden;position:relative;}
+.rpm-bar{height:100%;border-radius:6px;transition:width .1s linear,background .2s;background:linear-gradient(90deg,var(--green) 0%,var(--yellow) 60%,var(--red) 85%);position:relative;}
+.rpm-bar::after{content:'';position:absolute;right:0;top:0;bottom:0;width:3px;background:rgba(255,255,255,.5);}
+.rpm-labels{display:flex;justify-content:space-between;font-size:10px;color:var(--text-dim);margin-top:4px;}
+.gear-display{display:flex;align-items:center;justify-content:center;gap:20px;padding:6px 0;}
+.gear-box{text-align:center;}.gear-box .label{font-size:10px;color:var(--text-dim);text-transform:uppercase;letter-spacing:1px;}
+.gear-box .value{font-size:44px;font-weight:900;color:var(--accent);line-height:1;font-variant-numeric:tabular-nums;}
+.gear-box.suggested .value{font-size:28px;color:var(--accent4);}
+.gear-arrow{font-size:22px;color:var(--text-dim);transition:opacity .2s;}
+.bar-row{display:flex;align-items:center;gap:10px;}
+.bar-label{font-size:11px;color:var(--text-dim);width:50px;text-transform:uppercase;font-weight:600;text-align:right;}
+.bar-track{flex:1;height:18px;background:var(--gauge-bg);border-radius:4px;overflow:hidden;position:relative;}
+.bar-fill{height:100%;border-radius:4px;transition:width .15s ease;position:relative;}
+.bar-fill.throttle{background:linear-gradient(90deg,#16a34a,#22c55e);}
+.bar-fill.brake{background:linear-gradient(90deg,#dc2626,#ef4444);}
+.bar-fill.fuel{background:linear-gradient(90deg,#2563eb,#3b82f6);}
+.bar-value{position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:10px;font-weight:700;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.5);}
+.tire-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.tire-cell{background:var(--gauge-bg);border-radius:8px;padding:10px;text-align:center;border:2px solid transparent;transition:border-color .3s;}
+.tire-cell .tire-pos{font-size:10px;color:var(--text-dim);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;}
+.tire-cell .tire-temp{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;}
+.tire-cell .tire-slip{font-size:11px;color:var(--text-dim);margin-top:2px;}
+.tire-cell.hot{border-color:var(--red);}.tire-cell.warm{border-color:var(--yellow);}.tire-cell.cold{border-color:var(--accent3);}.tire-cell.optimal{border-color:var(--green);}
+.gforce-container{position:relative;width:100%;aspect-ratio:1;max-height:180px;margin:0 auto;}
+.gforce-svg{width:100%;height:100%;}.gforce-dot{transition:cx .1s,cy .1s;}
+.data-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;}
+.data-item{background:var(--gauge-bg);border-radius:6px;padding:8px 10px;}
+.data-item .data-label{font-size:9px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;}
+.data-item .data-value{font-size:15px;font-weight:700;color:var(--text-bright);font-variant-numeric:tabular-nums;margin-top:2px;}
+.flags-row{display:flex;gap:6px;flex-wrap:wrap;}
+.flag{padding:4px 10px;border-radius:4px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;background:var(--gauge-bg);color:var(--text-dim);border:1px solid transparent;transition:all .2s;}
+.flag.active{color:#fff;border-color:currentColor;}
+.flag.abs.active{background:rgba(239,68,68,.2);color:var(--red);}
+.flag.tcs.active{background:rgba(59,130,246,.2);color:var(--accent3);}
+.flag.asm.active{background:rgba(139,92,246,.2);color:var(--accent5);}
+.flag.handbrake.active{background:rgba(245,158,11,.2);color:var(--accent);}
+.flag.understeer.active{background:rgba(234,179,8,.2);color:var(--yellow);}
+.position-display{display:flex;align-items:baseline;gap:4px;}
+.position-display .pos{font-size:36px;font-weight:900;color:var(--accent);}
+.position-display .sep{font-size:20px;color:var(--text-dim);}
+.position-display .total{font-size:20px;color:var(--text-dim);}
+.lap-time{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text-bright);}
+.lap-time .label{font-size:10px;color:var(--text-dim);text-transform:uppercase;display:block;margin-bottom:2px;}
+.latency{font-size:11px;color:var(--text-dim);font-variant-numeric:tabular-nums;}
+.latency.good{color:var(--green);}.latency.ok{color:var(--yellow);}.latency.bad{color:var(--red);}
+.no-data{text-align:center;padding:60px 20px;color:var(--text-dim);}
+.no-data h2{color:var(--text);margin-bottom:8px;font-size:20px;}
+@media(max-width:600px){.dash-grid{grid-template-columns:1fr;}.big-number{font-size:32px;}.gear-box .value{font-size:36px;}.dash-header{flex-direction:column;align-items:flex-start;}}
+</style>
+</head>
+<body>
+  <div class="gt7-dash">
+<div class="dash-header">
+<div class="logo">GT7 <span>TELEMETRY</span></div>
+<div class="connection-status">
+<div class="conn-dot" id="connDot"></div>
+<span id="connText">Aguardando conexao...</span>
+<span class="latency" id="latencyBadge"></span>
+</div>
+<div class="driver-info">
+Piloto: <strong id="driverName">---</strong> | 
+Carro: <strong id="carCode">---</strong> | 
+Pista: <strong id="trackId">---</strong>
+</div>
+<div class="driver-selector" id="driverSelector"></div>
+</div>
+
+<div class="no-data" id="noData" style="display:none">
+<h2>Aguardando dados do ESP8266</h2>
+<p>Certifique-se de que o ESP esta ligado e conectado a internet.</p>
+<p style="margin-top:8px;font-size:12px">Endpoint: <code id="endpointUrl">/api/esp-telemetry</code></p>
+</div>
+
+<div class="dash-grid" id="dashGrid">
+
+<div class="panel">
+<div class="panel-title">Velocidade</div>
+<div class="big-number"><span id="speedVal">0.0</span><span class="unit">km/h</span></div>
+<div class="data-grid" style="margin-top:8px">
+<div class="data-item"><div class="data-label">Posicao X</div><div class="data-value" id="posX">0.0</div></div>
+<div class="data-item"><div class="data-label">Posicao Y</div><div class="data-value" id="posY">0.0</div></div>
+<div class="data-item"><div class="data-label">Posicao Z</div><div class="data-value" id="posZ">0.0</div></div>
+<div class="data-item"><div class="data-label">Yaw Rate</div><div class="data-value" id="yawRate">0.00</div></div>
+</div>
+</div>
+
+<div class="panel">
+<div class="panel-title">Motor & Transmissao</div>
+<div class="gauge-container" style="height:120px">
+<svg class="gauge-svg" viewBox="0 0 140 140">
+<circle cx="70" cy="70" r="60" fill="none" stroke="var(--gauge-bg)" stroke-width="10"/>
+<circle id="rpmArc" cx="70" cy="70" r="60" fill="none" stroke="var(--accent)" stroke-width="10" stroke-dasharray="0 377" stroke-linecap="round" transform="rotate(-90 70 70)"/>
+</svg>
+<div class="gauge-value"><div class="val" id="rpmVal">0</div><div class="label">RPM</div></div>
+</div>
+<div class="rpm-bar-container"><div class="rpm-bar" id="rpmBar" style="width:0%"></div></div>
+<div class="rpm-labels"><span>0</span><span id="rpmAlert">--</span><span id="rpmLimit">--</span></div>
+<div class="gear-display">
+<div class="gear-box"><div class="label">Marcha</div><div class="value" id="gearVal">N</div></div>
+<div class="gear-arrow" id="gearArrow">&#9654;</div>
+<div class="gear-box suggested"><div class="label">Sugerida</div><div class="value" id="suggGearVal">-</div></div>
+</div>
+</div>
+
+<div class="panel">
+<div class="panel-title">Entradas do Piloto</div>
+<div class="bar-row"><div class="bar-label">Acel.</div><div class="bar-track"><div class="bar-fill throttle" id="throttleBar" style="width:0%"><span class="bar-value" id="throttleVal">0%</span></div></div></div>
+<div class="bar-row"><div class="bar-label">Freio</div><div class="bar-track"><div class="bar-fill brake" id="brakeBar" style="width:0%"><span class="bar-value" id="brakeVal">0%</span></div></div></div>
+<div class="bar-row"><div class="bar-label">Comb.</div><div class="bar-track"><div class="bar-fill fuel" id="fuelBar" style="width:0%"><span class="bar-value" id="fuelVal">0%</span></div></div></div>
+<div style="margin-top:8px"><div class="flags-row">
+<div class="flag abs" id="flagABS">ABS</div>
+<div class="flag tcs" id="flagTCS">TCS</div>
+<div class="flag asm" id="flagASM">ASM</div>
+<div class="flag handbrake" id="flagHB">Freio Mao</div>
+<div class="flag understeer" id="flagUS">Subesterço</div>
+</div></div>
+</div>
+
+<div class="panel">
+<div class="panel-title">Temperatura dos Pneus</div>
+<div class="tire-grid">
+<div class="tire-cell" id="tireFL"><div class="tire-pos">Dianteiro Esq.</div><div class="tire-temp" id="tempFL">--&#176;C</div><div class="tire-slip" id="slipFL">Slip: 0.00</div></div>
+<div class="tire-cell" id="tireFR"><div class="tire-pos">Dianteiro Dir.</div><div class="tire-temp" id="tempFR">--&#176;C</div><div class="tire-slip" id="slipFR">Slip: 0.00</div></div>
+<div class="tire-cell" id="tireRL"><div class="tire-pos">Traseiro Esq.</div><div class="tire-temp" id="tempRL">--&#176;C</div><div class="tire-slip" id="slipRL">Slip: 0.00</div></div>
+<div class="tire-cell" id="tireRR"><div class="tire-pos">Traseiro Dir.</div><div class="tire-temp" id="tempRR">--&#176;C</div><div class="tire-slip" id="slipRR">Slip: 0.00</div></div>
+</div>
+</div>
+
+<div class="panel">
+<div class="panel-title">Forca G</div>
+<div class="gforce-container">
+<svg class="gforce-svg" viewBox="0 0 200 200">
+<circle cx="100" cy="100" r="90" fill="none" stroke="var(--gauge-bg)" stroke-width="1"/>
+<circle cx="100" cy="100" r="60" fill="none" stroke="var(--gauge-bg)" stroke-width="1"/>
+<circle cx="100" cy="100" r="30" fill="none" stroke="var(--gauge-bg)" stroke-width="1"/>
+<line x1="10" y1="100" x2="190" y2="100" stroke="var(--gauge-bg)" stroke-width="1"/>
+<line x1="100" y1="10" x2="100" y2="190" stroke="var(--gauge-bg)" stroke-width="1"/>
+<text x="100" y="12" text-anchor="middle" fill="var(--text-dim)" font-size="9">Aceleracao</text>
+<text x="100" y="196" text-anchor="middle" fill="var(--text-dim)" font-size="9">Frenagem</text>
+<text x="8" y="103" text-anchor="start" fill="var(--text-dim)" font-size="9">Esq</text>
+<text x="192" y="103" text-anchor="end" fill="var(--text-dim)" font-size="9">Dir</text>
+<circle id="gforceDot" class="gforce-dot" cx="100" cy="100" r="7" fill="var(--accent)" opacity="0.9"/>
+<circle id="gforceTrail" cx="100" cy="100" r="3" fill="var(--accent)" opacity="0.3"/>
+</svg>
+</div>
+<div class="data-grid">
+<div class="data-item"><div class="data-label">Lateral</div><div class="data-value" id="gLat">0.00 G</div></div>
+<div class="data-item"><div class="data-label">Longitudinal</div><div class="data-value" id="gLon">0.00 G</div></div>
+</div>
+</div>
+
+<div class="panel">
+<div class="panel-title">Corrida</div>
+<div class="position-display"><span class="pos" id="gridPos">--</span><span class="sep">/</span><span class="total" id="gridTotal">--</span></div>
+<div style="font-size:11px;color:var(--text-dim);margin-bottom:12px">Posicao no Grid</div>
+<div style="display:flex;gap:16px;margin-bottom:12px"><div class="lap-time"><span class="label">Volta Atual</span><span id="lapCount">--</span> / <span id="totalLaps">--</span></div></div>
+<div class="data-grid">
+<div class="data-item"><div class="data-label">Melhor Volta</div><div class="data-value" id="bestLap">--:--.---</div></div>
+<div class="data-item"><div class="data-label">Ultima Volta</div><div class="data-value" id="lastLap">--:--.---</div></div>
+</div>
+</div>
+
+<div class="panel">
+<div class="panel-title">Fluidos & Pressoes</div>
+<div class="data-grid">
+<div class="data-item"><div class="data-label">Agua</div><div class="data-value" id="waterTemp">--&#176;C</div></div>
+<div class="data-item"><div class="data-label">Oleo</div><div class="data-value" id="oilTemp">--&#176;C</div></div>
+<div class="data-item"><div class="data-label">Pressao Oleo</div><div class="data-value" id="oilPressure">-- bar</div></div>
+<div class="data-item"><div class="data-label">Boost</div><div class="data-value" id="boostPressure">-- bar</div></div>
+</div>
+</div>
+
+<div class="panel" style="grid-column:1/-1">
+<div class="panel-title">Dados Brutos / Debug</div>
+<div class="data-grid" style="grid-template-columns:repeat(4,1fr)">
+<div class="data-item"><div class="data-label">Packet ID</div><div class="data-value" id="packetId">--</div></div>
+<div class="data-item"><div class="data-label">Car Code</div><div class="data-value" id="carCodeRaw">--</div></div>
+<div class="data-item"><div class="data-label">Min Alert RPM</div><div class="data-value" id="minAlertRPM">--</div></div>
+<div class="data-item"><div class="data-label">Rev Limiter</div><div class="data-value" id="revLimiter">--</div></div>
+<div class="data-item"><div class="data-label">Day Progress</div><div class="data-value" id="dayProgress">--</div></div>
+<div class="data-item"><div class="data-label">Fuel Level</div><div class="data-value" id="fuelLevelRaw">-- L</div></div>
+<div class="data-item"><div class="data-label">Fuel Capacity</div><div class="data-value" id="fuelCapacity">-- L</div></div>
+<div class="data-item"><div class="data-label">Num Cars</div><div class="data-value" id="numCars">--</div></div>
+</div>
+</div>
+
+</div>
+</div>
+<script>
+const WS_URL=(window.location.protocol==='https:'?'wss://':'ws://')+window.location.host;
+const API_URL=window.location.origin;
+let ws=null,currentDriverId=null,allDrivers=new Map(),reconnectTimer=null,lastPacketTime=0;
+
+function formatTime(s){if(!s||s<=0)return"--:--.---";const ms=Math.floor((s%1)*1000),ts=Math.floor(s),m=Math.floor(ts/60),sec=ts%60;return`${m}:${sec.toString().padStart(2,'0')}.${ms.toString().padStart(3,'0')}`;}
+function formatGear(g){if(g===0)return"R";if(g===15||g===undefined||g===null)return"N";return g.toString();}
+function getTireClass(t){if(!t||t<50)return"";if(t<65)return"cold";if(t<80)return"warm";if(t<100)return"optimal";return"hot";}
+
+function updateDashboard(d){
+if(!d)return;
+const connected=d.gt7Connected===true;
+const stale=Date.now()-(d.serverReceivedAt||0)>5000;
+const isLive=connected&&!stale;
+document.getElementById('connDot').classList.toggle('connected',isLive);
+document.getElementById('connText').textContent=isLive?'Conectado ao GT7':(connected?'GT7 pausado':'Desconectado');
+const lat=Date.now()-(d.serverReceivedAt||Date.now());
+const le=document.getElementById('latencyBadge');
+le.textContent=lat<2000?`${lat}ms`:'stale';
+le.className='latency '+(lat<500?'good':lat<2000?'ok':'bad');
+document.getElementById('driverName').textContent=d.driverName||'---';
+document.getElementById('carCode').textContent=d.carCode||'---';
+document.getElementById('trackId').textContent=d.trackId||'---';
+document.getElementById('speedVal').textContent=(d.speed||0).toFixed(1);
+document.getElementById('posX').textContent=(d.x||0).toFixed(1);
+document.getElementById('posY').textContent=(d.y||0).toFixed(1);
+document.getElementById('posZ').textContent=(d.z||0).toFixed(1);
+document.getElementById('yawRate').textContent=(d.yawRate||0).toFixed(2);
+const rpm=d.rpm||0,rl=d.revLimiterRPM||8000,ma=d.minAlertRPM||7000;
+document.getElementById('rpmVal').textContent=Math.round(rpm);
+document.getElementById('rpmAlert').textContent=ma;
+document.getElementById('rpmLimit').textContent=rl;
+const rp=Math.min(rpm/rl,1),al=377*rp,arc=document.getElementById('rpmArc');
+arc.setAttribute('stroke-dasharray',`${al} 377`);
+arc.setAttribute('stroke',rpm>ma?'var(--red)':(rpm>ma*.85?'var(--yellow)':'var(--accent)'));
+document.getElementById('rpmBar').style.width=`${rp*100}%`;
+const g=d.gear!==undefined?d.gear:15,sg=d.suggestedGear!==undefined?d.suggestedGear:15;
+document.getElementById('gearVal').textContent=formatGear(g);
+document.getElementById('suggGearVal').textContent=formatGear(sg);
+const ar=document.getElementById('gearArrow');
+ar.style.opacity=(g!==sg&&sg!==15)?'1':'0.1';
+ar.textContent=sg>g?'&#9650;':(sg<g?'&#9660;':'&#9654;');
+const th=d.throttle||0,bk=d.brake||0,fp=d.fuelCapacity>0?(d.fuelLevel/d.fuelCapacity*100):0;
+document.getElementById('throttleBar').style.width=`${th}%`;
+document.getElementById('throttleVal').textContent=`${Math.round(th)}%`;
+document.getElementById('brakeBar').style.width=`${bk}%`;
+document.getElementById('brakeVal').textContent=`${Math.round(bk)}%`;
+document.getElementById('fuelBar').style.width=`${fp}%`;
+document.getElementById('fuelVal').textContent=`${Math.round(fp)}%`;
+document.getElementById('flagABS').classList.toggle('active',d.absActive===true);
+document.getElementById('flagTCS').classList.toggle('active',d.tcsActive===true);
+document.getElementById('flagASM').classList.toggle('active',d.asmActive===true);
+document.getElementById('flagHB').classList.toggle('active',d.handbrakeActive===true);
+const us=(d.yawRate||0)>.20&&((d.slipFL||0)>.02||(d.slipFR||0)>.02);
+document.getElementById('flagUS').classList.toggle('active',us);
+[{id:'FL',t:d.tireTempFL,s:d.slipFL,el:'tireFL'},{id:'FR',t:d.tireTempFR,s:d.slipFR,el:'tireFR'},{id:'RL',t:d.tireTempRL,s:d.slipRL,el:'tireRL'},{id:'RR',t:d.tireTempRR,s:d.slipRR,el:'tireRR'}].forEach(x=>{
+const tp=x.t||0,sp=x.s||0;
+document.getElementById(`temp${x.id}`).textContent=`${tp.toFixed(1)}°C`;
+document.getElementById(`slip${x.id}`).textContent=`Slip: ${sp.toFixed(2)}`;
+document.getElementById(x.el).className='tire-cell '+getTireClass(tp);
+});
+const gla=d.gForceLat||0,glo=d.gForceLon||0;
+const dx=100+(gla*30),dy=100-(glo*30);
+document.getElementById('gforceDot').setAttribute('cx',Math.max(10,Math.min(190,dx)));
+document.getElementById('gforceDot').setAttribute('cy',Math.max(10,Math.min(190,dy)));
+document.getElementById('gforceTrail').setAttribute('cx',dx);
+document.getElementById('gforceTrail').setAttribute('cy',dy);
+document.getElementById('gLat').textContent=`${gla.toFixed(2)} G`;
+document.getElementById('gLon').textContent=`${glo.toFixed(2)} G`;
+document.getElementById('gridPos').textContent=d.gridStartPosition>0?d.gridStartPosition:'--';
+document.getElementById('gridTotal').textContent=d.numCarsGrid>0?d.numCarsGrid:'--';
+document.getElementById('lapCount').textContent=d.lapNumber>=0?d.lapNumber:'--';
+document.getElementById('totalLaps').textContent=d.totalLaps>0?d.totalLaps:'--';
+document.getElementById('bestLap').textContent=formatTime(d.bestLapTime);
+document.getElementById('lastLap').textContent=formatTime(d.lastLapTime);
+document.getElementById('waterTemp').textContent=`${(d.waterTemp||0).toFixed(1)}°C`;
+document.getElementById('oilTemp').textContent=`${(d.oilTemp||0).toFixed(1)}°C`;
+document.getElementById('oilPressure').textContent=`${(d.oilPressureBar||0).toFixed(2)} bar`;
+document.getElementById('boostPressure').textContent=`${(d.boostPressure||0).toFixed(2)} bar`;
+document.getElementById('packetId').textContent=d.packetId!==undefined?d.packetId:'--';
+document.getElementById('carCodeRaw').textContent=d.carCode!==undefined?d.carCode:'--';
+document.getElementById('minAlertRPM').textContent=d.minAlertRPM!==undefined?d.minAlertRPM:'--';
+document.getElementById('revLimiter').textContent=d.revLimiterRPM!==undefined?d.revLimiterRPM:'--';
+document.getElementById('dayProgress').textContent=d.dayProgressMs!==undefined?d.dayProgressMs:'--';
+document.getElementById('fuelLevelRaw').textContent=`${(d.fuelLevel||0).toFixed(0)} L`;
+document.getElementById('fuelCapacity').textContent=`${(d.fuelCapacity||0).toFixed(0)} L`;
+document.getElementById('numCars').textContent=d.numCarsGrid!==undefined?d.numCarsGrid:'--';
+}
+
+function updateDriverSelector(){
+const c=document.getElementById('driverSelector');
+c.innerHTML='';
+if(allDrivers.size===0){
+document.getElementById('noData').style.display='block';
+document.getElementById('dashGrid').style.display='none';
+document.getElementById('endpointUrl').textContent=API_URL+'/api/esp-telemetry';
+return;
+}
+document.getElementById('noData').style.display='none';
+document.getElementById('dashGrid').style.display='grid';
+allDrivers.forEach((info,id)=>{
+const b=document.createElement('button');
+b.className='driver-btn'+(id===currentDriverId?' active':'')+(info.offline?' offline':'');
+b.textContent=info.name;
+b.onclick=()=>{currentDriverId=id;updateDriverSelector();if(info.data)updateDashboard(info.data);};
+c.appendChild(b);
+});
+if(!currentDriverId&&allDrivers.size>0){currentDriverId=allDrivers.keys().next().value;updateDriverSelector();}
+}
+
+function connectWebSocket(){
+if(ws)ws.close();
+ws=new WebSocket(WS_URL);
+ws.onopen=()=>{console.log('[WS] Conectado');document.getElementById('connText').textContent='Conectado ao servidor';};
+ws.onmessage=(e)=>{
+try{
+const m=JSON.parse(e.data);
+if(m.type==='snapshot'){
+m.drivers.forEach(d=>{allDrivers.set(d.driverId,{name:d.data.driverName||d.driverId,data:d.data,offline:!d.data.gt7Connected});});
+updateDriverSelector();
+if(currentDriverId&&allDrivers.has(currentDriverId))updateDashboard(allDrivers.get(currentDriverId).data);
+}
+if(m.type==='telemetry'){
+const i=allDrivers.get(m.driverId)||{name:m.driverId};
+allDrivers.set(m.driverId,{...i,data:m.data,offline:!m.data.gt7Connected});
+if(!currentDriverId){currentDriverId=m.driverId;updateDriverSelector();}
+if(m.driverId===currentDriverId){updateDashboard(m.data);lastPacketTime=Date.now();}
+}
+}catch(err){console.error('[WS] Parse error:',err);}
+};
+ws.onclose=()=>{console.log('[WS] Desconectado, reconectando em 3s...');document.getElementById('connText').textContent='Reconectando...';document.getElementById('connDot').classList.remove('connected');if(reconnectTimer)clearTimeout(reconnectTimer);reconnectTimer=setTimeout(connectWebSocket,3000);};
+ws.onerror=(err)=>console.error('[WS] Erro:',err);
+}
+
+async function pollTelemetry(){
+if(ws&&ws.readyState===WebSocket.OPEN)return;
+try{
+const r=await fetch(`${API_URL}/api/drivers`),j=await r.json();
+allDrivers.clear();
+j.drivers.forEach(d=>{allDrivers.set(d.driverId,{name:d.driverName||d.driverId,offline:!d.gt7Connected});});
+updateDriverSelector();
+if(currentDriverId){
+const t=await fetch(`${API_URL}/api/telemetry/${currentDriverId}`),td=await t.json();
+updateDashboard(td);
+}
+}catch(e){}
+}
+
+connectWebSocket();
+setInterval(pollTelemetry,1000);
+</script>
+</body>
+</html>
